@@ -9,74 +9,105 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-manually">Connect manually</a> ·
-  <a href="https://github.com/mcdottok/vscode-dsh/releases">Download the VS Code extension</a> ·
+  <a href="https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode">VS Code Marketplace</a> ·
+  <a href="https://github.com/mcdottok/vscode-dsh">Extension repo</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-Install this companion plugin in DSH Desktop (DeepSeek Harness) and use it with [DSH Coding Agent](https://github.com/mcdottok/vscode-dsh) in VS Code. Open the same workspace and session in both apps to continue discussing your project or reviewing code.
+Install this companion plugin in **DSH Desktop (DeepSeek Harness)** to pair with [DSH Coding For Vscode](https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode) in VS Code. Open the same workspace and session in both apps to continue discussions and review code in real time.
 
 ![The same session open in DSH Desktop and VS Code](docs/assets/demo-preview.jpg)
 
+## Scope and platform support
+
+| Item | Details |
+| --- | --- |
+| When you need it | Required only for **DSH Desktop mode**. Not needed if you use the standalone **DSH CLI mode** in VS Code. |
+| Local Windows | Enabled by default after install. The VS Code extension discovers and connects to Desktop automatically. |
+| macOS / Linux / Remote | Copy the connection address once from Desktop and paste it in VS Code to connect manually. |
+
 ## Quick start
 
-1. **Install the connector in DSH Desktop.** Open **Plugins → Add plugin** and enter `dsh-vscode-connect@latest`. Install and enable the plugin, then keep Desktop running. **VS Code connection** is enabled by default on a fresh install.
-2. **Install DSH Coding Agent in VS Code.** Download the `.vsix` from [GitHub Releases](https://github.com/mcdottok/vscode-dsh/releases). In the VS Code Extensions view, choose **… → Install from VSIX…** and select the downloaded file.
-3. **Connect to Desktop.** Open and trust your project folder, then select **DSH Desktop** under **Settings → Connection** in the DSH panel. If both apps run on the same Windows PC, choose **Connect to Desktop** to try automatic connection. On other platforms, or if automatic connection fails, follow the manual steps below. Once connected, open the same workspace and session as in Desktop.
+1. **Install and enable this plugin in DSH Desktop**
+   Search for **dsh-vscode-connect** by **mcdottok** in the Desktop plugin marketplace, or open **Plugins → Add plugin** and enter `dsh-vscode-connect@latest`. Keep Desktop running (**VS Code connection** is on by default on a fresh install).
 
-You can keep browser access disabled and continue using your current Desktop layout.
+2. **Install DSH Coding For Vscode in VS Code**
+   Install **DSH Coding For Vscode** (`mcdottok.dsh-coding-for-vscode`) from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode), or run:
+
+   ```sh
+   code --install-extension mcdottok.dsh-coding-for-vscode
+   ```
+
+   > [!NOTE]
+   > The previous extension **DSH Coding Agent** (`mcdottok.dsh-coding-agent`) was removed from the Marketplace and has been republished as **DSH Coding For Vscode** (`mcdottok.dsh-coding-for-vscode`). If you installed the old version, uninstall it first before installing the new one. Your sessions remain in DSH.
+
+3. **Connect and resume a session**
+   Open and trust your project folder in VS Code, go to **Settings → Connection** in the DSH panel, choose **DSH Desktop**, and click **Connect to Desktop**. On the same Windows PC, discovery and connection run automatically; on other platforms or if automatic discovery fails, follow the manual steps below.
+
+You can keep browser access disabled and stay in your current Desktop layout.
 
 ## Connect manually
 
-1. In Desktop, open **Settings → General → VS Code connection**. Enable the switch if it is off.
-2. Choose **Copy connection address**. Keep this address private because it contains credentials.
-3. From the VS Code Command Palette, run **DSH: Connect to Desktop** and paste the address.
+1. In DSH Desktop, open **Settings → General → VS Code connection** and make sure the switch is on.
+2. Click **Copy connection address** (keep it private because it contains credentials).
+3. In the VS Code Command Palette, run **DSH: Connect to Desktop** and paste the address.
 
-Saved manual settings take precedence over automatic discovery. Turning off **VS Code connection** in Desktop closes the dedicated connection and stops automatic discovery.
+A saved manual address takes precedence over automatic discovery. Turning off **VS Code connection** in Desktop closes the dedicated connection and stops automatic discovery.
 
 ## Common questions
 
-- **Does “ready” in Desktop mean I am connected?** It means Desktop can accept connections. Check the DSH panel in VS Code for the actual connection status.
-- **What if I cannot connect or reconnect?** Make sure Desktop is running, both plugins are enabled, and **VS Code connection** is on in Desktop. If needed, copy the current address and connect manually again.
-- **Do I need this plugin in DSH CLI mode?** The **DSH CLI** mode in DSH Coding Agent starts a separate service and can run on its own. If another instance already holds a session, close the session there, start a new one, or switch to **DSH Desktop** mode to resume the original session.
+- **Does “ready” in Desktop mean I am already connected?**
+  It means Desktop is ready to accept connections. Check the DSH panel in VS Code for the actual connection status.
+- **What if I cannot connect or recover after a disconnect?**
+  Verify that Desktop is running, both plugins are enabled, and **VS Code connection** is turned on in Desktop. If needed, copy a fresh address and connect manually again.
+- **Do I need this plugin in DSH CLI mode?**
+  No. **DSH CLI** mode starts a separate service and runs on its own. If another instance already holds a session, close it there, start a new session, or switch to **DSH Desktop** mode to resume the original one.
 
-## Other installation methods
+## Other installation methods and development
 
-The connector is also available from [npm](https://www.npmjs.com/package/dsh-vscode-connect). To install from a local file, download a `.tgz` from [GitHub Releases](https://github.com/mcdottok/dsh-vscode-connect/releases). If your npm mirror has yet to sync the package, try the official registry.
+<details>
+<summary>Install via npm, local .tgz, DSH CLI, or offline VSIX</summary>
 
-### Install the connector from the DSH CLI
+### Install the connector plugin
 
-For the `web` profile in DSH Web / CLI:
+- Also available on [npm](https://www.npmjs.com/package/dsh-vscode-connect), or download a `.tgz` from [GitHub Releases](https://github.com/mcdottok/dsh-vscode-connect/releases) to install from a local file in DSH. If your npm mirror has not synced yet, retry with the official registry.
+- Install to the `web` profile via DSH CLI:
+
+  ```sh
+  dsh plugin --profile web add dsh-vscode-connect@latest
+  ```
+
+- Install to the `desktop` profile using **the CLI bundled with the target Desktop installation**:
+
+  ```sh
+  dsh plugin --profile desktop add dsh-vscode-connect@latest
+  ```
+
+### Install the VS Code extension offline
+
+Download `dsh-coding-for-vscode-*.vsix` from [vscode-dsh Releases](https://github.com/mcdottok/vscode-dsh/releases) and choose **… → Install from VSIX…** in the VS Code Extensions view, or run:
 
 ```sh
-dsh plugin --profile web add dsh-vscode-connect@latest
+code --install-extension "./dsh-coding-for-vscode-<version>.vsix"
 ```
 
-For the `desktop` profile, use **the CLI bundled with the target Desktop installation**:
+</details>
 
-```sh
-dsh plugin --profile desktop add dsh-vscode-connect@latest
-```
+<details>
+<summary>Compatibility and local development</summary>
 
-### Install the VS Code extension from the command line
-
-Run this in the download directory, replacing the filename with the VSIX you downloaded:
-
-```sh
-code --install-extension "./<downloaded-filename>.vsix"
-```
-
-## Compatibility and development
-
-See [`engines.dsh` in `package.json`](package.json) for the supported installation range. Desktop behavior with newer runtimes still needs verification.
+See [`engines.dsh` in `package.json`](package.json) for the supported DSH installation range. Desktop behavior on newer runtimes still needs verification.
 
 ```sh
 npm ci --ignore-scripts
 npm test
 ```
 
-On Windows, run `.\build.cmd` to write the package to `artifacts/`. You can also run `npm run build`, create `artifacts/`, and run `npm pack --ignore-scripts --pack-destination artifacts`.
+On Windows, run `.\build.cmd` to output the package into `artifacts/`. You can also run `npm run build`, create `artifacts/`, and run `npm pack --ignore-scripts --pack-destination artifacts`.
 
 See the [changelog](CHANGELOG.md), [contributing guide](CONTRIBUTING.md), and [lifecycle checks](reviews/memory-lifecycle.md) for details.
+
+</details>
 
 ## License
 
