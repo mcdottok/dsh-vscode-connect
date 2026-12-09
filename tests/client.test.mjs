@@ -104,6 +104,14 @@ test("uses General and bundle detail slots; copies only on a click and never ren
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     assert.equal(copy.disabled, true);
     assert.match(dom.window.document.body.textContent, /连接入口已关闭/);
+    const companionLink = dom.window.document.querySelector(
+      ".vsc-connect__companion a",
+    );
+    assert.equal(
+      companionLink?.getAttribute("href"),
+      "https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode",
+    );
+    assert.match(companionLink?.textContent ?? "", /DSH Coding For Vscode/);
     await React.act(async () => {
       copy.click();
     });
@@ -128,6 +136,23 @@ test("uses General and bundle detail slots; copies only on a click and never ren
     });
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     assert.equal(copy.disabled, true);
+    await React.act(async () => {
+      root.render(
+        React.createElement(registrations[0].component, {
+          t: (key) => dictionaries.get("vscodeConnect").zh[key],
+        }),
+      );
+    });
+    assert.equal(dom.window.document.querySelectorAll("h3").length, 0);
+    assert.ok(
+      dom.window.document.querySelector(".vsc-connect__button--compact"),
+    );
+    assert.equal(
+      dom.window.document
+        .querySelector(".vsc-connect--compact a")
+        ?.getAttribute("href"),
+      "https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode",
+    );
   } finally {
     await React.act(async () => root.unmount());
     for (const cleanup of cleanups.reverse()) cleanup?.();

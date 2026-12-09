@@ -16,6 +16,12 @@
 .vsc-connect__intro {
   min-width: 0;
 }
+.vsc-connect__row-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
 .vsc-connect__actions {
   margin-top: 12px;
 }
@@ -79,6 +85,14 @@
   color: var(--dsw-alias-label-secondary, #888);
   font-size: 12px;
   margin-top: 4px;
+}
+.vsc-connect__muted a {
+  color: var(--dsw-alias-state-business-primary, #3269d9);
+  text-decoration: none;
+}
+.vsc-connect__muted a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .vsc-connect__button {
   box-sizing: border-box;
@@ -160,6 +174,13 @@
   color: var(--dsw-alias-state-business-primary, #3269d9);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.vsc-connect__button--compact {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  font-size: 12px;
+  line-height: 18px;
 }
 .vsc-connect__button--primary {
   background: var(--dsw-alias-brand-primary, #101114);
