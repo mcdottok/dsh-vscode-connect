@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## 0.1.15 — 适配 DSH Coding For Vscode 与精简通用设置
 
 - 配套扩展名称与安装入口同步更新为 **DSH Coding For Vscode**（`mcdottok.dsh-coding-for-vscode`），桌面端设置界面恢复指向 VS Code 扩展商城并移除临时下架提示与文案错字。
 - 精简桌面端「通用设置」中的 VS Code 连接条目为单行紧凑布局（右侧保留紧凑复制按钮与开关，详细步骤与说明留在插件详情页）。
