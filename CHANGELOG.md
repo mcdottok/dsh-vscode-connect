@@ -1,5 +1,9 @@
 # 更新日志
 
+## 未发布
+
+- 将 `engines.dsh` 扩展到 `>=0.2.1-rc.2 <0.4.1-0`，解决 DSH 0.3.0-rc.1 拒绝加载连接插件的问题。已用该版宿主的兼容性检查验证版本边界。
+
 ## 0.1.15 — 适配 DSH Coding For Vscode 与精简通用设置
 
 - 配套扩展名称与安装入口同步更新为 **DSH Coding For Vscode**（`mcdottok.dsh-coding-for-vscode`），桌面端设置界面恢复指向 VS Code 扩展商城并移除临时下架提示与文案错字。
