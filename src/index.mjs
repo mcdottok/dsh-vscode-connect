@@ -17,7 +17,8 @@ export function apply(ctx, config) {
   let runtimeVersion;
   const ready = ctx.typertGateway?.wireStream && ctx.effect
     ? startApiBridge(ctx.connection, ctx.typertGateway, () => config.enabled.get() === true,
-        (req, res, next) => ctx.waterfall("connection/request", req, res, next)).then(async (value) => {
+        (req, res, next) => ctx.waterfall("connection/request", req, res, next),
+        { webServer: ctx.webServer }).then(async (value) => {
         if (stopped) { await value.close(); throw new Error("Plugin disposed"); }
         bridge = value;
         return value;

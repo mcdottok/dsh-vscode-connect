@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import WebSocket from "ws";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { startApiBridge, nativeApiAvailable } from "../src/bridge.mjs";
 
 function fixture() {
@@ -141,4 +141,102 @@ test("restart creates a fresh endpoint credential; disabled native API selects t
     assert.equal(requests[0].headers, undefined);
     assert.equal(requests[0].redirect, "error");
   } finally { await second.close(); }
+});
+
+test("OAuth callback forwards unauthenticated GET to native webServer without leaking cookies or native origin", async () => {
+  const f = fixture();
+  const forwarded = [];
+  const webServer = { host: "127.0.0.1", port: 41235, protocol: "http:" };
+  const nativeOrigin = `${webServer.protocol}//${webServer.host}:${webServer.port}`;
+  const bridge = await startApiBridge(f.connection, f.gateway, f.enabled, undefined, {
+    webServer,
+    fetcher: async (url, options) => {
+      forwarded.push({ url, options });
+      return new Response("<html>signed in</html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "set-cookie": "dsh-native=secret; HttpOnly",
+          location: `${nativeOrigin}/secret`,
+        },
+      });
+    },
+  });
+  try {
+    const base = new URL(bridge.address.launchUrl).origin;
+    const response = await fetch(`${base}/oauth/callback?code=abc&state=xyz`, {
+      headers: {
+        Cookie: "dsh-auth-vscode-fake=1",
+        Authorization: "Bearer secret",
+        "Accept-Language": "zh-CN",
+      },
+      redirect: "manual",
+    });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "<html>signed in</html>");
+    assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(forwarded.length, 1);
+    assert.equal(forwarded[0].url, `${nativeOrigin}/oauth/callback?code=abc&state=xyz`);
+    assert.equal(forwarded[0].options.method, "GET");
+    assert.equal(forwarded[0].options.redirect, "manual");
+    assert.equal(forwarded[0].options.headers.cookie, undefined);
+    assert.equal(forwarded[0].options.headers.authorization, undefined);
+    assert.equal(forwarded[0].options.headers["accept-language"], "zh-CN");
+    // Only GET is exempt from session auth; Host/Origin and enabled switch still apply.
+    assert.equal((await fetch(`${base}/oauth/callback?code=abc`, { method: "POST" })).status, 401);
+    assert.equal((await fetch(`${base}/oauth/callback?code=abc`, { headers: { Origin: `${webServer.protocol}//foreign.example` } })).status, 403);
+    assert.equal(await rawStatus(`${base}/oauth/callback?code=abc`, { Host: "foreign.example" }), 403);
+    f.disable(); bridge.enforceSwitch();
+    assert.equal(await rawStatus(`${base}/oauth/callback?code=abc`, {}), 403);
+  } finally { await bridge.close(); }
+});
+
+test("browser callback reaches a real native loopback handler without a bridge cookie", async () => {
+  const native = createServer((req, res) => {
+    res.writeHead(req.url === "/oauth/callback?code=a%2Bb&state=xyz" && !req.headers.cookie ? 200 : 400);
+    res.end("callback handled");
+  });
+  native.listen(0, "127.0.0.1");
+  await once(native, "listening");
+  const f = fixture();
+  let bridge;
+  try {
+    bridge = await startApiBridge(f.connection, f.gateway, f.enabled, undefined, {
+      webServer: { host: "127.0.0.1", protocol: "http:", port: native.address().port },
+    });
+    const base = new URL(bridge.address.launchUrl).origin;
+    const response = await fetch(base + "/oauth/callback?code=a%2Bb&state=xyz");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "callback handled");
+    assert.equal((await fetch(base + "/api")).status, 401);
+  } finally {
+    await bridge?.close();
+    native.close();
+    native.closeAllConnections();
+  }
+});
+
+test("native HTTPS and IPv6 stay on loopback", async () => {
+  const f = fixture();
+  const bridge = await startApiBridge(f.connection, f.gateway, f.enabled, undefined, {
+    webServer: { host: "::1", protocol: "https:", port: 41235 },
+    fetcher: async (url) => new Response(null, { status: url === "https://[::1]:41235/oauth/callback" ? 204 : 400 }),
+  });
+  try {
+    assert.equal((await fetch(new URL("/oauth/callback", bridge.address.launchUrl))).status, 204);
+  } finally { await bridge.close(); }
+});
+
+test("OAuth callback fails with 503 when native webServer is unavailable or non-loopback", async () => {
+  const f = fixture();
+  const bridge = await startApiBridge(f.connection, f.gateway, f.enabled, undefined, {
+    webServer: { host: "remote.example", port: 41235, protocol: "http:" },
+  });
+  try {
+    const base = new URL(bridge.address.launchUrl).origin;
+    assert.equal((await fetch(`${base}/oauth/callback?code=abc`)).status, 503);
+  } finally { await bridge.close(); }
 });

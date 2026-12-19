@@ -6,6 +6,7 @@ import { apply } from "../src/index.mjs";
 async function fixture(failBridge = false) {
   let nativeRequests = 0;
   let nativeCredentials = 0;
+  let signIn;
   const native = createServer((_request, response) => {
     nativeRequests++;
     response.writeHead(401).end();
@@ -23,17 +24,31 @@ async function fixture(failBridge = false) {
       failure: () => ({ code: "fixture", message: "fixture", details: {} }),
     } },
     connection: {
+      createPeer: () => ({ signal: new AbortController().signal, dispose: () => {} }),
       authenticatedUrl: () => { nativeCredentials++; return `http://127.0.0.1:${native.address().port}/?token=fixture-native`; },
       fetch: { register: value => { route = value; } },
       createSharedFetchHandler: () => {
         if (failBridge) throw new Error("fixture bridge unavailable");
-        return { requestBodyMode: () => "buffered", fetch: async () => Response.json({ ok: true }) };
+        return {
+          requestBodyMode: () => "buffered",
+          fetch: async request => {
+            if (new URL(request.url).pathname === "/api/account/startSignIn") {
+              const body = await request.text();
+              signIn = { message: JSON.parse(body), length: request.headers.get("content-length"), bytes: Buffer.byteLength(body) };
+              // Desktop's login window only admits callbacks on the shell's own origin.
+              if (signIn.message.payload.args.callbackOrigin !== `http://127.0.0.1:${native.address().port}`)
+                return new Response(null, { status: 400 });
+            }
+            return Response.json({ ok: true });
+          },
+        };
       },
     },
   };
   apply(ctx, { enabled: { get: () => true } });
   return {
     nativePort: native.address().port,
+    signIn: () => signIn,
     copy: () => route.fetch(new Request(`http://127.0.0.1:${native.address().port}${route.path}`, { method: "POST" })),
     nativeRequests: () => nativeRequests,
     nativeCredentials: () => nativeCredentials,
@@ -58,6 +73,37 @@ test("Copy selects the bounded carrier even when the native API is available", a
     await login.body?.cancel();
     assert.equal(f.nativeRequests(), 0);
     assert.equal(f.nativeCredentials(), 0);
+  } finally { await f.close(); }
+});
+
+test("Desktop login registers the shell origin while the authenticated RPC stays on the dedicated carrier", async () => {
+  const f = await fixture();
+  try {
+    const { url } = await (await f.copy()).json();
+    const login = await fetch(url, { redirect: "manual" });
+    const cookie = login.headers.get("set-cookie").split(";", 1)[0];
+    await login.body?.cancel();
+    const base = new URL(url).origin;
+    const message = {
+      type: "client-request", rpcId: "test-login", method: "account/startSignIn",
+      payload: { args: { client: { locale: "zh-CN" }, callbackOrigin: base, loginSource: "desktop" } },
+    };
+    const post = (value, auth = true) => fetch(base + "/api/account/startSignIn", {
+      method: "POST", headers: { "content-type": "application/json", ...(auth ? { Cookie: cookie } : {}) },
+      body: JSON.stringify(value, null, 2),
+    });
+    assert.equal((await post(message, false)).status, 401);
+    assert.equal(f.signIn(), undefined);
+    const response = await post(message);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    message.payload.args.callbackOrigin = `http://127.0.0.1:${f.nativePort}`;
+    assert.deepEqual(f.signIn().message, message);
+    assert.equal(Number(f.signIn().length), f.signIn().bytes);
+    assert.equal(f.nativeRequests(), 0);
+    assert.equal(f.nativeCredentials(), 0);
+    message.payload.args.callbackOrigin = "http://127.0.0.1:1234";
+    assert.equal((await post(message)).status, 400);
   } finally { await f.close(); }
 });
 

@@ -4,10 +4,39 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { RemoteStreamMuxServer, rejectRemoteStreamUpgrade } from "./vendor/remote-stream-server.mjs";
 
 const BODY_LIMIT = 300 * 1024 * 1024;
+const SIGN_IN_LIMIT = 64 * 1024;
+const OAUTH_REQUEST_HEADERS = ["accept", "accept-language", "user-agent"];
+const OAUTH_RESPONSE_HEADERS = ["content-type", "referrer-policy", "content-security-policy", "location"];
 const same = (actual, expected) => typeof actual === "string" && Buffer.byteLength(actual) === Buffer.byteLength(expected) && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
 
+function oauthCallbackOrigin(webServer, bridgePort) {
+  if (!webServer || !["127.0.0.1", "::1"].includes(webServer.host) || !["http:", "https:"].includes(webServer.protocol)) return undefined;
+  if (!Number.isSafeInteger(webServer.port) || webServer.port < 1 || webServer.port > 65535) return undefined;
+  if (webServer.host === "127.0.0.1" && webServer.port === bridgePort) return undefined;
+  const host = webServer.host === "::1" ? "[::1]" : webServer.host;
+  return new URL(`${webServer.protocol}//${host}:${webServer.port}`).origin;
+}
+
+async function writeBody(body, res, signal) {
+  if (!body) return;
+  const reader = body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    while (!signal.aborted) {
+      const next = await reader.read();
+      if (next.done || signal.aborted || res.destroyed) break;
+      if (!res.write(next.value)) await new Promise((resolve) => {
+        const done = () => { res.off("drain", done); res.off("close", done); resolve(); };
+        res.once("drain", done); res.once("close", done);
+      });
+    }
+  } finally { signal.removeEventListener("abort", cancel); reader.releaseLock(); }
+}
+
 /** A separate API carrier, never a second Harness, browser shell or renderer credential bypass. */
-export async function startApiBridge(connection, gateway, enabled, runRequest = (_req, _res, next) => next()) {
+export async function startApiBridge(connection, gateway, enabled, runRequest = (_req, _res, next) => next(), options = {}) {
+  const { webServer, fetcher = fetch } = options;
   const token = randomBytes(32).toString("base64url");
   const cookieName = `dsh-auth-vscode-${randomBytes(12).toString("hex")}`;
   const cookieValue = randomBytes(32).toString("base64url");
@@ -85,6 +114,34 @@ export async function startApiBridge(connection, gateway, enabled, runRequest = 
         });
         res.end(); return;
       }
+      // Browser OAuth redirects arrive without the bridge session cookie; forward
+      // only GET /oauth/callback to DSH's local callback handler without leaking cookies or native origin.
+      if (url.pathname === "/oauth/callback" && req.method === "GET") {
+        const targetOrigin = oauthCallbackOrigin(webServer, port);
+        if (!targetOrigin) { reject(res, 503); return; }
+        const forwardHeaders = {};
+        for (const name of OAUTH_REQUEST_HEADERS) {
+          const value = req.headers[name];
+          if (typeof value === "string") forwardHeaders[name] = value;
+        }
+        const upstream = await fetcher(`${targetOrigin}/oauth/callback${url.search}`, {
+          method: "GET",
+          headers: forwardHeaders,
+          redirect: "manual",
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]),
+        });
+        if (abort.signal.aborted) { await upstream.body?.cancel(); return; }
+        const responseHeaders = { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
+        for (const name of OAUTH_RESPONSE_HEADERS) {
+          const value = upstream.headers.get(name);
+          if (value === null) continue;
+          if (name === "location" && value.startsWith(targetOrigin)) continue;
+          responseHeaders[name] = value;
+        }
+        res.writeHead(upstream.status, responseHeaders);
+        await writeBody(upstream.body, res, abort.signal);
+        res.end(); return;
+      }
       if (auth !== undefined) { reject(res, auth); return; }
       if (url.pathname === "/api" && req.method === "GET") {
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
@@ -95,20 +152,41 @@ export async function startApiBridge(connection, gateway, enabled, runRequest = 
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([, value]) => typeof value === "string"));
       // This transport authenticates before invoking the shared registry. Native routes never see bridge credentials.
       delete headers.cookie;
+      const signIn = method === "POST" && url.pathname === "/api/account/startSignIn";
       const bodyMode = carrier.requestBodyMode({ method, url });
       let body;
       if (method !== "GET" && method !== "HEAD") {
-        if (bodyMode === "streaming") body = Readable.toWeb(req);
+        if (!signIn && bodyMode === "streaming") body = Readable.toWeb(req);
         else {
-          if (Number(req.headers["content-length"]) > BODY_LIMIT) { reject(res, 413); req.destroy(); return; }
+          const limit = signIn ? SIGN_IN_LIMIT : BODY_LIMIT;
+          if (Number(req.headers["content-length"]) > limit) { reject(res, 413); req.destroy(); return; }
           const chunks = [];
           let size = 0;
           for await (const chunk of req) {
             size += chunk.byteLength;
-            if (size > BODY_LIMIT) { reject(res, 413); req.destroy(); return; }
+            if (size > limit) { reject(res, 413); req.destroy(); return; }
             chunks.push(chunk);
           }
           if (chunks.length) body = Buffer.concat(chunks);
+        }
+      }
+      if (signIn) {
+        // Desktop only admits loopback login navigations to its shell origin. Set
+        // redirect_uri before auth_init, without moving the RPC or its credentials.
+        const target = oauthCallbackOrigin(webServer, port);
+        if (!target) { reject(res, 503); return; }
+        let message;
+        try { message = JSON.parse(body?.toString("utf8")); }
+        catch { reject(res, 400); return; }
+        const args = message?.payload?.args;
+        if (message?.type !== "client-request" || message.method !== "account/startSignIn" ||
+            args?.callbackOrigin !== `http://127.0.0.1:${port}`) { reject(res, 400); return; }
+        // DSH loginOrigin only permits HTTP. HTTPS hosts retain the callback relay.
+        if (webServer.protocol === "http:") {
+          args.callbackOrigin = target;
+          body = Buffer.from(JSON.stringify(message));
+          delete headers["transfer-encoding"];
+          headers["content-length"] = String(body.length);
         }
       }
       const request = new Request(url, { method, headers, ...(body === undefined ? {} : { body, duplex: "half" }), signal: abort.signal });
@@ -119,21 +197,7 @@ export async function startApiBridge(connection, gateway, enabled, runRequest = 
         const response = await carrier.fetch(request, lease.value);
         if (abort.signal.aborted) { await response.body?.cancel(); return; }
         res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
-        if (response.body) {
-          const reader = response.body.getReader();
-          const cancel = () => { void reader.cancel().catch(() => {}); };
-          abort.signal.addEventListener("abort", cancel, { once: true });
-          try {
-            while (!abort.signal.aborted) {
-              const next = await reader.read();
-              if (next.done || abort.signal.aborted || res.destroyed) break;
-              if (!res.write(next.value)) await new Promise((resolve) => {
-                const done = () => { res.off("drain", done); res.off("close", done); resolve(); };
-                res.once("drain", done); res.once("close", done);
-              });
-            }
-          } finally { abort.signal.removeEventListener("abort", cancel); reader.releaseLock(); }
-        }
+        await writeBody(response.body, res, abort.signal);
         res.end();
       };
       // Retain the native request waterfall (for example maintenance admission) on the same Host.
