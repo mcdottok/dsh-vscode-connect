@@ -1,8 +1,8 @@
 # 更新日志
 
-## 未发布
+## 0.1.17 — 修复从 VS Code 登录 DSH 的问题
 
-- 修复 Desktop 登录窗口拒绝插件端口回调的问题。登录时使用 Desktop 本机 HTTP 回调地址，账号请求仍走已认证的专用连接。HTTPS 宿主保留 GET /oauth/callback 转发。
+- 修复从 VS Code 发起登录时，DSH Desktop 可能拒绝回调、导致无法完成登录的问题。
 
 ## 0.1.16 — 适配 DSH 0.3.0-rc.1
 
