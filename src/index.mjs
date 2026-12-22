@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import z from "@deepseek-ai/schemastery";
 import { CONNECT_PATH, createConnectHandler } from "./api.mjs";
 import { loadPairingKey, startPairingServer } from "./pairing.mjs";
@@ -11,14 +12,24 @@ export const Config = z.object({
 });
 const ENTRY = "vscode-connect";
 
+// A listener inherits the async context of listen(), including the transaction
+// that loaded this plugin. Only detach new listener lifetimes, never an actual
+// host operation. DSH's optional HMR service has no public detached-start API.
+function startListeners(ctx, start) {
+  const transaction = ctx.get?.("hmr")?.executing;
+  if (transaction instanceof AsyncLocalStorage && transaction.getStore() === true)
+    return transaction.exit(start);
+  return start();
+}
+
 export function apply(ctx, config) {
   let stopped = false;
   let bridge;
   let runtimeVersion;
   const ready = ctx.typertGateway?.wireStream && ctx.effect
-    ? startApiBridge(ctx.connection, ctx.typertGateway, () => config.enabled.get() === true,
+    ? startListeners(ctx, () => startApiBridge(ctx.connection, ctx.typertGateway, () => config.enabled.get() === true,
         (req, res, next) => ctx.waterfall("connection/request", req, res, next),
-        { webServer: ctx.webServer }).then(async (value) => {
+        { webServer: ctx.webServer })).then(async (value) => {
         if (stopped) { await value.close(); throw new Error("Plugin disposed"); }
         bridge = value;
         return value;
@@ -33,24 +44,29 @@ export function apply(ctx, config) {
     if (!value || stopped) throw new Error("Local API unavailable");
     return value.address;
   };
-  ctx.effect?.(() => async () => { stopped = true; await bridge?.close(); });
+  ctx.effect?.(() => async () => {
+    stopped = true;
+    if (bridge) await bridge.close();
+    else await ready?.catch(() => {}); // A late listener closes itself before disposal finishes.
+  });
   let pairing;
   let automatic;
   if (process.platform === "win32" && ctx.credentials && ctx.effect) {
     let close;
     ctx.effect(() => async () => { stopped = true; close?.(); await automatic?.close(); });
-    pairing = loadPairingKey(ctx.credentials).then((key) => {
+    pairing = startListeners(ctx, () => loadPairingKey(ctx.credentials).then((key) => {
       if (stopped) throw new Error("Plugin disposed");
       close = startPairingServer(key, async () => {
         const target = await address();
         const { host, port, protocol } = target;
         if (host !== "127.0.0.1" || protocol !== "http:" || !Number.isSafeInteger(port) || port < 1 || port > 65535)
           throw new Error("Local listener unavailable");
-        return target.launchUrl ?? ctx.connection.authenticatedUrl(`http://127.0.0.1:${port}/`);
+        if (!target.launchUrl) throw new Error("Local listener unavailable");
+        return target.launchUrl;
       }, () => config.enabled.get() === true);
       automatic = startAutomaticDiscovery(key, () => config.enabled.get() === true);
       return { version: 1, key };
-    });
+    }));
     void pairing.catch(() => {});
   }
   const read = () => {
