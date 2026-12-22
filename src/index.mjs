@@ -4,6 +4,7 @@ import { CONNECT_PATH, createConnectHandler } from "./api.mjs";
 import { loadPairingKey, startPairingServer } from "./pairing.mjs";
 import { startApiBridge } from "./bridge.mjs";
 import { startAutomaticDiscovery } from "./automatic-discovery.mjs";
+import { createDesktopRestartController } from "./restart.mjs";
 
 export const name = "vscode-connect";
 export const inject = ["connection", "webServer", "settings", "credentials", "typertGateway"];
@@ -76,6 +77,9 @@ export function apply(ctx, config) {
     if (!form) throw new Error("Connection settings unavailable");
     return { enabled: config.enabled.get() === true, revision: form.revision };
   };
+  const desktopRestart = createDesktopRestartController(ctx, ctx.webServer, {
+    isStopped: () => stopped,
+  });
   // Native Connection enforces authentication, owner principal and Host/Origin trust.
   // Registrations belong to this fiber and disappear when the plugin is disabled.
   ctx.connection.fetch.register({
@@ -87,11 +91,14 @@ export function apply(ctx, config) {
       readRuntimeVersion: () => (runtimeVersion ??= import("@deepseek-ai/dsh-app-boot")
         .then(({ getDshRuntimeVersion }) => getDshRuntimeVersion())
         .catch(() => undefined)),
+      capabilities: desktopRestart.capabilities,
       address,
       pair: async () => {
         if (!pairing) throw new Error("Pairing unavailable");
         return pairing;
       },
+      restartStatus: () => desktopRestart.status(),
+      restart: (options) => desktopRestart.restart(options),
       update: async (enabled, revision) => {
         await ctx.settings.update(ENTRY, { enabled }, revision);
         bridge?.enforceSwitch();

@@ -40,7 +40,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/build.mjs && node --test tests/*.test.mjs",
-    "test:server": "node --test tests/api.test.mjs tests/bridge.test.mjs tests/lifecycle.test.mjs tests/pairing.test.mjs tests/automatic-discovery.test.mjs tests/entry-routing.test.mjs",
+    "test:server": "node --test tests/api.test.mjs tests/bridge.test.mjs tests/lifecycle.test.mjs tests/pairing.test.mjs tests/automatic-discovery.test.mjs tests/entry-routing.test.mjs tests/restart.test.mjs",
     "test:memory": "node --expose-gc scripts/memory-check.mjs",
     "prepack": "npm run build"
   },

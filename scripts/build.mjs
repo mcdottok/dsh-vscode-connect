@@ -18,6 +18,14 @@ await build({
   external: ["ws", "@deepseek-ai/dsh-app-boot"],
 });
 await build({
+  entryPoints: [path.join(root, "src/restart-helper.mjs")],
+  outfile: path.join(root, "dist/restart-helper.cjs"),
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+});
+await build({
   entryPoints: [path.join(root, "src/client.jsx")],
   outfile: path.join(root, "dist/client.js"),
   bundle: true,

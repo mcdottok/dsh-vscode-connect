@@ -23,8 +23,8 @@ Install this companion plugin in **DSH Desktop (DeepSeek Harness)** to pair with
 | Item | Details |
 | --- | --- |
 | When you need it | Required only for **DSH Desktop mode**. Not needed if you use the standalone **DSH CLI mode** in VS Code. |
-| Local Windows | Enabled by default after install. The VS Code extension discovers and connects to Desktop automatically. |
-| macOS / Linux / Remote | Copy the connection address once from Desktop and paste it in VS Code to connect manually. |
+| Local Windows | Enabled by default after install. The VS Code extension discovers and connects to Desktop automatically, and can restart Desktop from VS Code with automatic reconnection. |
+| macOS / Linux / Remote | Copy the connection address once from Desktop and paste it in VS Code to connect manually. macOS also supports triggering Desktop restart from VS Code. |
 
 ## Quick start
 
