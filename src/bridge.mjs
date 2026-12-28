@@ -143,6 +143,32 @@ export async function startApiBridge(connection, gateway, enabled, runRequest = 
         res.end(); return;
       }
       if (auth !== undefined) { reject(res, auth); return; }
+      if (options.pages && (url.pathname === "/plugins/" || req.url === "/__vscode_dsh/plugin-page/v1")) {
+        if (req.headers.origin !== undefined || req.headers["sec-fetch-site"] !== undefined ||
+            req.headers["sec-fetch-dest"] !== undefined || req.headers.authorization !== undefined) {
+          reject(res, 403); return;
+        }
+        await runRequest(req, res, async () => {
+          abort.signal.throwIfAborted();
+          if (stopped || !enabled()) { reject(res, 403); return; }
+          lease = acquire();
+          const signal = AbortSignal.any([abort.signal, lease.value.signal, AbortSignal.timeout(9000)]);
+          let expired;
+          const deadline = new Promise(resolve => { expired = () => resolve(undefined); });
+          signal.addEventListener("abort", expired, { once: true });
+          try {
+            const reply = await Promise.race([options.pages(req, lease.value, signal), deadline]);
+            if (abort.signal.aborted || res.destroyed) return;
+            if (signal.aborted) { reject(res, 504); return; }
+            if (!reply || stopped || !enabled()) { reject(res, 403); return; }
+            res.writeHead(reply.status ?? 200, { "content-type": reply.type, "cache-control": "no-store",
+              "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin",
+              "content-security-policy": "default-src 'none'; sandbox" });
+            res.end(reply.body);
+          } finally { signal.removeEventListener("abort", expired); }
+        });
+        return;
+      }
       if (url.pathname === "/api" && req.method === "GET") {
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
         res.end('{"available":true}'); return;

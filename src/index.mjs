@@ -3,11 +3,12 @@ import z from "@deepseek-ai/schemastery";
 import { CONNECT_PATH, createConnectHandler } from "./api.mjs";
 import { loadPairingKey, startPairingServer } from "./pairing.mjs";
 import { startApiBridge } from "./bridge.mjs";
+import { observePluginPages } from "./plugin-pages.mjs";
 import { startAutomaticDiscovery } from "./automatic-discovery.mjs";
 import { createDesktopRestartController } from "./restart.mjs";
 
 export const name = "vscode-connect";
-export const inject = ["connection", "webServer", "settings", "credentials", "typertGateway"];
+export const inject = [];
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
 });
@@ -24,13 +25,23 @@ function startListeners(ctx, start) {
 }
 
 export function apply(ctx, config) {
+  // Other webServer consumers may precede us in the profile. Observe before
+  // Cordis starts them, then wait for all services before opening a listener.
+  let pages;
+  try { pages = observePluginPages(ctx); }
+  catch { ctx.logger?.warn("Plugin page routing is unavailable in this runtime."); }
+  ctx.inject(["webServer", "connection", "settings", "credentials", "typertGateway"],
+    inner => startConnect(inner, config, pages));
+}
+
+function startConnect(ctx, config, pages) {
   let stopped = false;
   let bridge;
   let runtimeVersion;
   const ready = ctx.typertGateway?.wireStream && ctx.effect
     ? startListeners(ctx, () => startApiBridge(ctx.connection, ctx.typertGateway, () => config.enabled.get() === true,
         (req, res, next) => ctx.waterfall("connection/request", req, res, next),
-        { webServer: ctx.webServer })).then(async (value) => {
+        { webServer: ctx.webServer, pages })).then(async (value) => {
         if (stopped) { await value.close(); throw new Error("Plugin disposed"); }
         bridge = value;
         return value;

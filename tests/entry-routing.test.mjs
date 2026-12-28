@@ -18,6 +18,7 @@ async function fixture(failBridge = false, hmr) {
   const effects = [];
   let route;
   const ctx = {
+    inject(_services, enter) { enter(this); },
     get: name => name === "hmr" ? hmr : undefined,
     webServer: { host: "127.0.0.1", port: native.address().port, protocol: "http:" },
     effect: fn => { effects.push(fn()); },
