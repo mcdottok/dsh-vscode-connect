@@ -71,6 +71,10 @@ test("registration uses the authenticated owner-only exact Fetch carrier", () =>
   let registration;
   apply(
     {
+      inject(services, enter) {
+        assert.deepEqual(services, ["webServer", "connection", "settings", "credentials", "typertGateway"]);
+        enter(this);
+      },
       connection: {
         fetch: {
           register: (route) => {
@@ -83,7 +87,7 @@ test("registration uses the authenticated owner-only exact Fetch carrier", () =>
     },
     { enabled: { get: () => false } },
   );
-  assert.deepEqual(inject, ["connection", "webServer", "settings", "credentials", "typertGateway"]);
+  assert.deepEqual(inject, []);
   assert.equal(registration.path, CONNECT_PATH);
   assert.deepEqual(registration.methods, ["GET", "POST", "PATCH"]);
   assert.equal(Config.dict.enabled.meta.volatile, true);
@@ -142,6 +146,7 @@ test("disabled entry never issues an address; switch changes persist through nat
   const writes = [];
   apply(
     {
+      inject(_services, enter) { enter(this); },
       connection: {
         authenticatedUrl: (base) => {
           issued++;
