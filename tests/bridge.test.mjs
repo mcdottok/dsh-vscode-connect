@@ -162,7 +162,7 @@ test("page routes and sources accept compatible releases and reject older or mal
   const source = { url: host.path, method: "GET", headers: {} };
   const request = { url: "/__vscode_dsh/plugin-page/v1", headers: host.headers, method: "GET" };
   const signal = new AbortController().signal;
-  const supported = ["0.3.0-rc.5", "0.3.0-rc.6", "0.3.0", "0.4.0-alpha.1", "0.4.0-rc.1", "0.4.0-rc.1+sha.abc", "0.4.0-rc.2", "0.4.0", "0.4.1", "1.0.0"];
+  const supported = ["0.3.0-rc.5", "0.3.0-rc.6", "0.3.0", "0.4.0-alpha.1", "0.4.0-rc.1", "0.4.0-rc.1+sha.abc", "0.4.0-rc.2", "0.4.0", "0.4.1-alpha.1", "0.4.1", "1.0.0"];
   for (const version of supported) {
     host.graph.release.version = version;
     const remove = host.register(7, { kind: "prefix", path: "/activity", handler() {} });
